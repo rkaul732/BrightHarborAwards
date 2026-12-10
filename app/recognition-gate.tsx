@@ -1,22 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { browserSupabase } from "../lib/supabase";
 import RecognitionApp from "./recognition-app";
 import LoginForm from "./login-form";
-import PasswordSetup from "./password-setup";
 
 export default function RecognitionGate({ protectedRoute = false }: { protectedRoute?: boolean }) {
   const supabase = useMemo(browserSupabase, []);
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
-  const [passwordComplete, setPasswordComplete] = useState(false);
-  const [passwordLink, setPasswordLink] = useState<boolean | null>(null);
-  const signingOut = useRef(false);
-  useEffect(() => {
-    setPasswordLink(new URLSearchParams(window.location.search).get("set-password") === "1");
-  }, []);
   useEffect(() => {
     if (!supabase) { setReady(true); return; }
     supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true); }).catch(() => setReady(true));
@@ -24,17 +17,12 @@ export default function RecognitionGate({ protectedRoute = false }: { protectedR
     return () => listener.subscription.unsubscribe();
   }, [supabase]);
   useEffect(() => {
-    if (!ready || passwordLink === null) return;
+    if (!ready) return;
     if (session && !protectedRoute) window.location.replace("/");
     if (!session && protectedRoute) window.location.replace("/login");
-    if (session && protectedRoute && !passwordLink && session.user.user_metadata?.must_change_password !== true && session.user.user_metadata?.password_created !== true && !signingOut.current) {
-      signingOut.current = true;
-      supabase?.auth.signOut().finally(() => window.location.replace("/login"));
-    }
-  }, [ready, session, protectedRoute, passwordLink, supabase]);
-  if (!ready || passwordLink === null) return <div className="loading"><div className="brandmark">✦</div><p>Opening Bright Harbor...</p></div>;
-  if (session && protectedRoute && (passwordLink || session.user.user_metadata?.must_change_password === true)) return <PasswordSetup email={session.user.email || ""} temporary={session.user.user_metadata?.must_change_password === true} onComplete={() => { window.history.replaceState(null, "", "/"); setPasswordComplete(true); setPasswordLink(false); }} onSignOut={async () => { await supabase?.auth.signOut(); window.location.replace("/login"); }} />;
-  if (session && protectedRoute && (passwordComplete || session.user.user_metadata?.password_created === true)) return <RecognitionApp key={session.user.id} identity={{ email: session.user.email || "", name: session.user.user_metadata?.full_name || session.user.email || "" }} accessToken={session.access_token} onSignOut={async () => { await supabase?.auth.signOut(); window.location.replace("/login"); }} />;
+  }, [ready, session, protectedRoute]);
+  if (!ready) return <div className="loading"><div className="brandmark">✦</div><p>Opening Bright Harbor...</p></div>;
+  if (session && protectedRoute) return <RecognitionApp key={session.user.id} identity={{ email: session.user.email || "", name: session.user.user_metadata?.full_name || session.user.email || "" }} accessToken={session.access_token} onSignOut={async () => { await supabase?.auth.signOut(); window.location.replace("/login"); }} />;
   if (session || protectedRoute) return <div className="loading"><div className="brandmark">✦</div><p>Opening Bright Harbor...</p></div>;
   return <main className="login-page">
     <header className="login-header"><img src="/bhh-logo.png" alt="Bright Harbor Healthcare" className="login-logo" /><span>EMPLOYEE RECOGNITION</span></header>
